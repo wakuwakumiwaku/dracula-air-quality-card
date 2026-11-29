@@ -417,6 +417,15 @@ function autoDiscoverWholeHomeDevices(states, excludeList = []) {
   for (const fanId of fans) devices.push(fanId);
 
   const aqClasses = new Set(["pm25", "carbon_dioxide", "carbon_monoxide", "volatile_organic_compounds", "volatile_organic_compounds_parts", "nitrogen_dioxide", "ozone"]);
+  const metricSuffixRe = /\s+(?:PM2\.?5|PM10|PM1|CO2|CO\u2082|CO|Carbon\s+(?:Di|Mon)oxide|VOC\s+Index|VOC|TVOC|NOx\s+Index|NOx|NO2|Ozone|O3|Temperature|Humidity|Formaldehyde|HCHO|Radon|Gas|Alarm)$/i;
+  const deriveMonitorName = (st, prefix) => {
+    const fn = (st?.attributes?.friendly_name || "").trim();
+    if (fn) {
+      const base = fn.replace(metricSuffixRe, "").trim();
+      if (base) return base;
+    }
+    return titleCase(prefix || "Air Monitor");
+  };
   const sensorGroups = new Map();
   for (const [eid, st] of Object.entries(states)) {
     if (exclude.has(eid) || (!eid.startsWith("sensor.") && !eid.startsWith("binary_sensor."))) continue;
@@ -425,12 +434,12 @@ function autoDiscoverWholeHomeDevices(states, excludeList = []) {
     if (fanPrefixes.some((p) => slug === p || slug.startsWith(`${p}_`))) continue;
     const prefix = slug.replace(/_(pm25|pm2_5|pm_2_5|pm10|pm1|co2|carbon_dioxide|co_alarm|co|carbon_monoxide|voc_index|voc|tvoc|nox_index|nox|no2|o3|temperature|humidity|hcho|radon)$/, "");
     if (eid.startsWith("binary_sensor.") && (dc === "carbon_monoxide" || dc === "gas")) {
-      if (!sensorGroups.has(prefix)) sensorGroups.set(prefix, { name: titleCase(prefix || "Air Monitor"), sensors: {} });
+      if (!sensorGroups.has(prefix)) sensorGroups.set(prefix, { name: deriveMonitorName(st, prefix), sensors: {} });
       sensorGroups.get(prefix).sensors[dc === "gas" ? "gas_alarm" : "co_alarm"] = eid;
     } else if (eid.startsWith("sensor.")) {
       const mapped = (dc && aqClasses.has(dc)) ? DEVICE_CLASS_TO_SENSOR[dc] : inferAqSensorKeyFromSlug(slug);
       if (!mapped) continue;
-      if (!sensorGroups.has(prefix)) sensorGroups.set(prefix, { name: titleCase(prefix || "Air Monitor"), sensors: {} });
+      if (!sensorGroups.has(prefix)) sensorGroups.set(prefix, { name: deriveMonitorName(st, prefix), sensors: {} });
       sensorGroups.get(prefix).sensors[mapped] = eid;
     }
   }
@@ -771,14 +780,14 @@ const CARD_CSS = `
   .room-list, .group-section { display: flex; flex-direction: column; gap: 6px; }
   .room-item { background: var(--daq-surface); border: 1px solid var(--daq-border); border-radius: 12px; overflow: hidden; transition: border-color 0.15s ease; }
   .room-item.expanded { border-color: rgba(189, 147, 249, 0.5); }
-  .room-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; cursor: pointer; user-select: none; }
+  .room-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; row-gap: 6px; column-gap: 10px; padding: 9px 12px; cursor: pointer; user-select: none; }
   .room-row:hover { background: rgba(68, 71, 90, 0.35); }
-  .room-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+  .room-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 190px; }
   .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .room-meta { min-width: 0; display: flex; flex-direction: column; }
-  .room-name { font-size: 13.5px; font-weight: 700; color: var(--daq-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room-name { font-size: 13.5px; font-weight: 700; color: var(--daq-fg); line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
   .room-sub { font-size: 11px; color: var(--daq-subtext); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .room-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .room-right { display: flex; align-items: center; gap: 5px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
   .mini-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--daq-bg); border: 1px solid var(--daq-border); color: var(--daq-fg); white-space: nowrap; }
   .mini-badge .k { color: var(--daq-subtext); font-weight: 600; font-size: 10px; }
   .mini-badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
